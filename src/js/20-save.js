@@ -23,7 +23,7 @@ function defaultSave() {
     settings: { music: 0.5, sfx: 0.8, quality: 'auto', shake: true },
     wardrobe: { hat: 'crown', owned: ['crown'] },
     daily: { last: '', streak: 0 },
-    tutorial: 0, lastSeen: 0,
+    tutorial: 0, lastSeen: 0, regulars: {},
     shops: Object.fromEntries(SHOP_ORDER.map(id => [id, makeShopState()]))
   };
 }
@@ -56,6 +56,7 @@ function parseSave(raw) {
   }
   if (p.daily) base.daily = { last: String(p.daily.last || ''), streak: num(p.daily.streak, 0, 0) };
   base.lastSeen = num(p.lastSeen, 0, 0);
+  REGULARS.forEach(r => { const h = Math.floor(num(p.regulars && p.regulars[r.id], 0, 0, MAX_HEARTS)); if (h) base.regulars[r.id] = h; });
   SHOP_ORDER.forEach(id => {
     const s = p.shops && p.shops[id]; if (!s) return;
     const def = makeShopState();

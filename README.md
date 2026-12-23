@@ -4,11 +4,14 @@ A 3D café empire game that runs in your browser. Brew it, carry it, serve it, a
 
 **Play:** https://scottmahony1235-lang.github.io/coffee-king/
 
+![Coffee King](icons/share.jpg)
+
 ## Controls
 
 - **Move:** WASD, arrow keys, or drag anywhere
 - **Pick up, serve and build:** stand still next to it
-- **Zoom:** mouse wheel
+- **Zoom:** mouse wheel, or pinch on a phone
+- **Photo mode:** F, or the camera button
 
 ## Changing the game
 

@@ -8,6 +8,7 @@ const ROLE_LOOK = {
   baker: { top: '#ffffff', apron: '#c96a3a', hat: 'chef', hatCol: '#ffffff' }, window: { top: '#fbf6ec', apron: '#b43b3b', hat: 'headset', hatCol: '#b43b3b' }, vipHost: { style: 'suit', top: '#2a2f45', hat: 'none' }
 };
 function customerLook(c) {
+  if (c.regular) return REGULARS.find(r => r.id === c.regular).look;
   const R = seeded((c.seq || 1) % 48 + 3), P = a => a[Math.floor(R() * a.length)];
   if (c.isVip) return { key: 'vip' + c.seq % 8, skin: P(SKINS), hair: Math.floor(R() * 8), hairCol: P(HAIRS), style: 'suit', top: P(['#5a1f3a', '#1f2f52', '#26443a', '#3d2a5a']), bottom: '#22242e', hat: 'tiara' };
   return { key: 'c' + ((c.seq || 1) % 48), skin: P(SKINS), hair: Math.floor(R() * 9), hairCol: P(HAIRS), style: P(['tee', 'tee', 'hoodie', 'dress', 'stripe', 'shirt']), top: P(TOPS), top2: P(TOPS), bottom: P(PANTS), glasses: R() < 0.22, beard: R() < 0.12, pack: R() < 0.2 };

@@ -1,6 +1,6 @@
 // Keyboard, touch joystick and gamepad, merged into one movement vector.
 const Input = {
-  keys: {}, joy: null, pad: { x: 0, y: 0 }, prev: [],
+  keys: {}, joy: null, pad: { x: 0, y: 0 }, prev: [], fingers: new Map(), pinch: 0,
   init() {
     const el = $('joystick'), knob = $('joystick-knob'), wrap = $('game-wrap');
     addEventListener('keydown', e => {
@@ -12,9 +12,20 @@ const Input = {
       UI.hotkey(k);
     });
     addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
-    addEventListener('blur', () => { this.keys = {}; this.end(); });
+    addEventListener('blur', () => { this.keys = {}; this.fingers.clear(); this.pinch = 0; this.end(); });
+    const spread = () => { const [a, b] = [...this.fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     wrap.addEventListener('pointerdown', e => {
-      if (!started || paused || this.joy || e.button > 0 || e.target.closest('button, .hud-hit, .modal-backdrop, #title')) return;
+      if (!started || UI.open || e.button > 0 || e.target.closest('button, .modal-backdrop, #title')) return;
+      this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (this.fingers.size === 2) { this.end(); this.pinch = spread(); }
+    }, true);
+    addEventListener('pointermove', e => {
+      const f = this.fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+      if (this.fingers.size === 2 && this.pinch) { const d = spread(), k = d / this.pinch; this.pinch = d; if (Photo.on) Photo.zoom(1 / k); else if (renderer3D) renderer3D.zoomBy(1 - k); }
+      else if (Photo.on && this.fingers.size === 1) Photo.turn(dx, dy);
+    });
+    const lift = e => { this.fingers.delete(e.pointerId); if (this.fingers.size < 2) this.pinch = 0; }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+    wrap.addEventListener('pointerdown', e => {
+      if (!started || paused || this.joy || this.fingers.size > 1 || e.button > 0 || e.target.closest('button, .hud-hit, .modal-backdrop, #title')) return;
       AudioFX.unlock();
       this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
       el.style.left = e.clientX - 60 + 'px'; el.style.top = e.clientY - 60 + 'px'; el.classList.add('active'); knob.style.transform = 'translate(-50%, -50%)';
@@ -27,7 +38,7 @@ const Input = {
     });
     const up = e => { if (this.joy && e.pointerId === this.joy.id) this.end(); };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
-    wrap.addEventListener('wheel', e => { if (started && !paused && renderer3D) renderer3D.zoomBy(e.deltaY * 0.0007); }, { passive: true });
+    wrap.addEventListener('wheel', e => { if (Photo.on) Photo.zoom(1 + e.deltaY * 0.0009); else if (started && !paused && renderer3D) renderer3D.zoomBy(e.deltaY * 0.0007); }, { passive: true });
   },
   end() { this.joy = null; $('joystick').classList.remove('active'); },
   poll() {

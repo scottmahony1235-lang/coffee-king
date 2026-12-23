@@ -6,6 +6,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="description" content="Brew, serve and build a nine-shop royal café empire.">
 <meta name="theme-color" content="#2a1810">
+<link rel="canonical" href="https://scottmahony1235-lang.github.io/coffee-king/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Coffee King: Royal 3D Café Empire">
+<meta property="og:description" content="Brew it, carry it, serve it. Turn one counter into nine shops. Free in your browser, no download.">
+<meta property="og:url" content="https://scottmahony1235-lang.github.io/coffee-king/">
+<meta property="og:image" content="https://scottmahony1235-lang.github.io/coffee-king/icons/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Coffee King">
 <link rel="icon" href="{{data:logo.jpg}}">
 <style>/*{{css}}*/</style>
 </head>
@@ -32,7 +43,8 @@
     </div>
     <div class="hud-tr">
       <button class="sq" data-act="open" data-arg="style" aria-label="Style" data-ic="palette"></button>
-      <button class="sq" data-act="open" data-arg="trophies" aria-label="Trophies" data-ic="trophy"></button>
+      <button class="sq" data-act="open" data-arg="trophies" aria-label="Guest book and trophies" data-ic="trophy"></button>
+      <button class="sq" data-act="photo" aria-label="Photo mode" data-ic="camera"></button>
       <button class="sq" id="btn-mute" data-act="mute" aria-label="Sound" data-ic="sound"></button>
       <button class="sq" data-act="open" data-arg="settings" aria-label="Settings" data-ic="gear"></button>
     </div>
@@ -52,7 +64,7 @@
       <h1><span>Coffee</span><span>King</span></h1>
       <p id="title-sub"></p>
       <button class="btn play" id="btn-play" data-act="play"></button>
-      <div class="title-row"><button class="btn ghost" data-act="open" data-arg="shops" data-label="Empire" data-ic="shop"></button><button class="btn ghost" data-act="open" data-arg="settings" data-label="Settings" data-ic="gear"></button></div>
+      <div class="title-row"><button class="btn ghost" data-act="open" data-arg="shops" data-label="Empire" data-ic="shop"></button><button class="btn ghost" data-act="open" data-arg="settings" data-label="Settings" data-ic="gear"></button><button class="btn ghost" data-act="share" data-label="Share" data-ic="share"></button></div>
       <p class="keys" id="title-keys"></p>
     </div>
   </div>
@@ -65,6 +77,8 @@
     <div class="ad-top"><span class="ad-timer-pill" id="ad-timer-pill">30s</span><span><button type="button" class="ad-btn" id="ad-mute-btn">Sound</button> <button type="button" class="ad-btn" id="ad-close-btn">Close (no reward)</button></span></div>
     <div class="ad-bottom"><div class="ad-progress-wrap"><div class="ad-progress-fill" id="ad-progress-fill"></div></div><div class="ad-row"><a class="ad-play-link" id="ad-play-link" target="_blank" rel="noopener noreferrer"></a><button type="button" class="ad-claim-btn" id="ad-claim-btn">Claim free upgrade</button></div></div>
   </div>
+  <div id="photo-bar" hidden><p>Drag to look around. Scroll or pinch to zoom.</p><div><button class="btn soft" data-act="photoClose">Done</button><button class="shutter" data-act="snap" aria-label="Take the photo" data-ic="camera"></button></div></div>
+  <div id="photo-flash"></div>
   <div id="fade"></div>
 </div>
 <div id="boot"><div class="medal"></div><div class="boot-bar"><i id="boot-bar"></i></div><p id="boot-msg">Warming up the machine</p></div>

@@ -146,7 +146,7 @@ function serveCustomer(c, reg) {
   fx('hearts', c.x, 1.9, c.z, { count: happy ? 4 : 2, gold: c.isVip });
   changeRep((happy ? 0.035 : c.patience > 0.4 ? 0.012 : -0.02) * (c.isVip ? 2 : 1));
   if (happy) { st.stats.perfect = (st.stats.perfect || 0) + 1; if (st.stats.perfect % 5 === 0) { AudioFX.perfect(); addFloat('Perfect service!', c.x, 2.7, c.z, 'xp'); } }
-  bumpStat('serve', 1);
+  bumpStat('serve', 1); if (Weather.raining) bumpStat('rain', 1); if (c.regular) befriend(c);
   if (c.isVip) { bumpStat('vip', 1); addFloat('VIP served!', c.x, 2.8, c.z, 'banner'); }
   const spot = seatFor(c);
   c.nav = null;
@@ -164,7 +164,7 @@ function updateCustomers(dt) {
       const [tx, tz] = queueSlot(reg, i), far = c.z > frontEdge() + 1;
       const d = navMove(c, tx, tz, (far ? 3.3 : 2.4) * c.speed, dt);
       if (d < 0.25) c.angle = lerpAngle(c.angle, i === 0 ? Math.PI : Math.atan2(queueSlot(reg, i - 1)[0] - c.x, queueSlot(reg, i - 1)[1] - c.z), 1 - Math.exp(-8 * dt));
-      if (d < 1.6) c.patience = Math.max(0, c.patience - dt * drain * (c.isVip && curState().staff.vipHost ? 0.6 : 1));
+      if (d < 1.6) c.patience = Math.max(0, c.patience - dt * drain * (c.regular ? 0.5 : c.isVip && curState().staff.vipHost ? 0.6 : 1));
       if (c.patience <= 0) {
         leaveShop(c, 'angry'); curState().stats.angry++; changeRep(c.isVip ? -0.35 : -0.18);
         AudioFX.sad(); addFloat('Too slow!', c.x, 2.6, c.z, 'bad'); fx('puff', c.x, 1.9, c.z, { color: '#8a8a93', count: 5 });
@@ -195,7 +195,7 @@ function updateCustomers(dt) {
   for (let i = world.customers.length - 1; i >= 0; i--) {
     const c = world.customers[i];
     c.fade = Math.min(1, (c.fade || 0) + dt * 3);
-    if (c.hop > 0) c.hop = Math.max(0, c.hop - dt * 2.8);
+    if (c.hop > 0) c.hop = Math.max(0, c.hop - dt * 2.8); if (c.sayT > 0) c.sayT -= dt;
     if (c.state === 'toSeat') {
       const t = world.tables.find(q => q.id === c.tableId); if (!t) { leaveShop(c); continue; }
       const seat = t.seats[c.seatIdx], stand = seat.x + seat.side * 0.32;
@@ -310,6 +310,7 @@ function unlockPad(pad) {
   const region = REGIONS.find(q => q.pad === pad.id), perk = PAD_PERKS[pad.id];
   UI.unlocked(pad, region ? 'New area open!' : perk ? perk.txt : pad.kind === 'station' ? 'New machine ready' : pad.kind === 'table' ? 'More seats for guests' : 'Built!');
   if (region && renderer3D) renderer3D.focus((region.x0 + region.x1) / 2, (region.z0 + region.z1) / 2, 2.1);
+  if (unlockedPadCount(st) === PAD_DEFS.length) { if (renderer3D) renderer3D.party = 9; AudioFX.lvlUp(); UI.banner({ icon: 'crown', title: `${curShop().name} is complete!`, sub: 'Every last tile is built. This one is a masterpiece', ms: 4600 }); }
   resolveCollisions(world.player); addXP(32); checkTaskComplete(); checkAchievements(); persistSave();
 }
 function updatePlayer(dt) {
@@ -465,7 +466,7 @@ function startRush(secs) {
 const sidewalkWalkers = Array.from({ length: 9 }, (_, i) => ({ x: -34 + i * 9 + rand(4), z: SIDEWALK_Z + (i % 3) * 0.8 - 0.4, dir: i % 2 ? 1 : -1, spd: rand(1.2, 1.8), color: CUST_SHIRTS[i % 7], phase: rand(6), seq: 900 + i }));
 let passiveAcc = 0, passiveTimer = 0, dirtyTimer = 0;
 function updateAmbient(dt) {
-  dayTime = (dayTime + dt / 180) % 1;
+  dayTime = (dayTime + dt / 180) % 1; Weather.k = clamp(Weather.k + (Weather.raining ? dt : -dt) / 5, 0, 1); AudioFX.rainLevel(Weather.k);
   for (const w of sidewalkWalkers) { w.x += w.dir * w.spd * dt; w.phase += dt * w.spd * 2.6; if (w.x > 46) w.x = -46; if (w.x < -46) w.x = 46; }
   for (const s of world.stations) {
     if (!s.active) continue;
@@ -512,7 +513,7 @@ function guestGap() {
 }
 function updateSimulation(dt) {
   const st = curState();
-  updateEvents(dt); updatePlayer(dt); updateAmbient(dt);
+  Weather.update(dt); updateRegulars(dt); updateEvents(dt); updatePlayer(dt); updateAmbient(dt);
   world.spawnCustTimer -= dt;
   if (world.spawnCustTimer <= 0) {
     spawnCustomer();

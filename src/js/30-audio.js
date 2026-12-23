@@ -6,7 +6,7 @@ const AudioFX = {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.18;
-    this.master = c.createGain(); this.master.connect(comp); comp.connect(c.destination);
+    this.master = c.createGain(); const lift = c.createGain(), lim = c.createDynamicsCompressor(); lift.gain.value = 2.3; lim.threshold.value = -5; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12; this.master.connect(comp); comp.connect(lift); lift.connect(lim); lim.connect(c.destination);
     this.sfx = c.createGain(); this.sfx.connect(this.master);
     this.music = c.createGain();
     this.musicLP = c.createBiquadFilter(); this.musicLP.type = 'lowpass'; this.musicLP.frequency.value = 9000; this.musicLP.Q.value = 0.3;
@@ -17,6 +17,8 @@ const AudioFX = {
     const vg = c.createGain(); vg.gain.value = 0.32; this.verb.connect(vg); vg.connect(this.master);
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const nd = this.noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const rl = c.sampleRate * 5, rb = c.createBuffer(1, rl, c.sampleRate), rd = rb.getChannelData(0); for (let i = 0; i < rl; i++) rd[i] = Math.random() * 2 - 1;
+    const rs = c.createBufferSource(), rf = c.createBiquadFilter(), rh = c.createBiquadFilter(); this.rain = c.createGain(); this.rain.gain.value = 0; rs.buffer = rb; rs.loop = true; rf.type = 'lowpass'; rf.frequency.value = 2600; rf.Q.value = 0.2; rh.type = 'highpass'; rh.frequency.value = 260; rs.connect(rf); rf.connect(rh); rh.connect(this.rain); this.rain.connect(this.sfx); rs.start();
     this.applyVolumes(); Music.start();
   },
   applyVolumes() {
@@ -24,7 +26,7 @@ const AudioFX = {
     const t = this.ctx.currentTime, s = saveData.settings;
     this.master.gain.setTargetAtTime(saveData.muted ? 0 : 1, t, 0.03);
     this.sfx.gain.setTargetAtTime(s.sfx * s.sfx * 1.3, t, 0.03);
-    this.music.gain.setTargetAtTime(s.music * s.music * 0.9, t, 0.08);
+    this.music.gain.setTargetAtTime(Math.pow(s.music, 1.5) * 0.75, t, 0.08);
   },
   gate(key, ms) { const n = performance.now(); if (n - (this.last[key] || 0) < ms) return false; this.last[key] = n; return true; },
   tone(freq, dur, type = 'sine', vol = 0.1, delay = 0, slideTo = null, wet = 0.25) {
@@ -63,17 +65,20 @@ const AudioFX = {
   perfect() { [1046, 1318, 1568].forEach((f, i) => this.bell(f, 0.3, 0.055, 0.05 * i)); },
   sad() { this.tone(330, 0.2, 'triangle', 0.1, 0, 290); this.tone(247, 0.34, 'triangle', 0.1, 0.17, 190); },
   wipe() { this.hiss(0.13, 1500, 1.2, 0.1, 0, 'bandpass', 3400); this.hiss(0.13, 3000, 1.2, 0.08, 0.13, 'bandpass', 1300); this.tone(1180, 0.14, 'sine', 0.05, 0.2, 1600, 0.4); },
-  honk() { if (!this.gate('honk', 900)) return; [[392, 0], [392, 0.15]].forEach(([f, d]) => { this.tone(f, 0.1, 'square', 0.022, d); this.tone(f * 1.26, 0.1, 'square', 0.022, d); }); },
+  honk() { if (!this.gate('honk', 900)) return; [[392, 0], [392, 0.15]].forEach(([f, d]) => { this.tone(f, 0.1, 'square', 0.034, d); this.tone(f * 1.26, 0.1, 'square', 0.034, d); }); },
   padTick(pct = 0) { if (!this.gate('pad', 48)) return; this.tone(420 + clamp(pct, 0, 1) * 620, 0.05, 'triangle', 0.075, 0, null, 0.08); },
   trash() { this.hiss(0.12, 700, 0.8, 0.13, 0, 'lowpass', 220); this.tone(150, 0.1, 'triangle', 0.12, 0.05, 80, 0); },
-  step() { if (!this.gate('step', 150)) return; this.hiss(0.035, rand(500, 900), 1.2, 0.022); },
-  steam() { if (!this.gate('steam', 1400)) return; this.hiss(0.55, 5200, 0.7, 0.018, 0, 'bandpass', 3000); },
+  step() { if (!this.gate('step', 150)) return; this.hiss(0.05, rand(500, 900), 1.2, 0.11); },
+  steam() { if (!this.gate('steam', 1400)) return; this.hiss(0.55, 5200, 0.7, 0.03, 0, 'bandpass', 3000); },
   unlockFanfare() { this.tone(98, 0.4, 'sine', 0.26, 0, 49, 0); this.hiss(0.3, 300, 0.5, 0.1, 0, 'lowpass'); [523, 659, 784, 1046, 1318].forEach((f, i) => this.bell(f, 0.42, 0.075, 0.06 + i * 0.065)); this.sleighBell(); },
   lvlUp() { [[392, 494, 587], [523, 659, 784], [784, 988, 1175]].forEach((ch, i) => ch.forEach(f => this.tone(f, i === 2 ? 0.8 : 0.17, 'triangle', 0.07, i * 0.15, null, 0.5))); [1568, 1976, 2349].forEach((f, i) => this.bell(f, 0.5, 0.035, 0.42 + i * 0.07)); this.sleighBell(); },
-  rush() { [440, 554, 659, 880].forEach((f, i) => this.tone(f, 0.13, 'sawtooth', 0.045, i * 0.085, null, 0.3)); this.hiss(0.5, 400, 0.8, 0.07, 0, 'bandpass', 4500); },
+  rush() { [440, 554, 659, 880].forEach((f, i) => this.tone(f, 0.13, 'sawtooth', 0.07, i * 0.085, null, 0.3)); this.hiss(0.5, 400, 0.8, 0.07, 0, 'bandpass', 4500); },
   doorbell() { if (!this.gate('door', 1500)) return; this.bell(1568, 0.5, 0.028); this.bell(1318, 0.6, 0.026, 0.13); },
   meow() { this.tone(620, 0.16, 'triangle', 0.09, 0, 900, 0.3); this.tone(900, 0.24, 'triangle', 0.08, 0.14, 520, 0.3); },
-  tick() { this.tone(1500, 0.022, 'square', 0.03, 0, 900, 0); this.hiss(0.015, 5000, 2, 0.05); },
+  rainLevel(k) { if (this.rain && Math.abs(k - (this._rk || 0)) > 0.01) { this._rk = k; this.rain.gain.setTargetAtTime(k * 0.075, this.ctx.currentTime, 0.4); } },
+  thunder() { this.hiss(3.2, 150, 0.5, 0.42, 0.2, 'lowpass', 45); this.hiss(2.2, 90, 0.6, 0.34, 1.1, 'lowpass', 40); },
+  shutter() { this.hiss(0.03, 3800, 1.5, 0.2); this.hiss(0.05, 2200, 1.5, 0.16, 0.085); this.tone(1400, 0.03, 'square', 0.02, 0, 700, 0); },
+  tick() { this.tone(1500, 0.035, 'square', 0.06, 0, 900, 0); this.hiss(0.03, 5000, 2, 0.14); },
   sleighBell() {
     const h = getActiveHoliday(); if (!h || h.id !== 'christmas' || !this.gate('sleigh', 220)) return;
     [3520, 4186, 4699].forEach((f, i) => this.tone(f, 0.12, 'sine', 0.011, i * 0.022, null, 0.5));

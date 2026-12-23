@@ -60,6 +60,8 @@ function getItemPrice(itemType, isVip = false) {
   if (rushActive) m *= shop === 'taco' ? 2.3 : 2;
   if (shop === 'burger') m *= 1.12;
   if (tipBoostTimer > 0) m *= 2;
+  if (Weather.raining) m *= 1.2;
+  m *= 1 + bestFriends() * FRIEND_BONUS;
   m *= getComboMult() * getRecipeBonus() * getRepMult(st) * (1 + Math.min(0.5, (saveData.criticStars || 0) * 0.02));
   return Math.round(base * m * saveData.crownMult);
 }
@@ -90,7 +92,7 @@ function getBrewDuration(itemType) {
 function getWorkerSpeed() { return 2.85 * (1 + (curState().upgrades.sSpeed || 0) * 0.075); }
 function getWorkerCap() { return 2 + (curState().upgrades.sCap || 0); }
 function getPatienceDrain() {
-  const longer = 1 + perkSum('patience') + (saveData.currentShop === 'icecream' ? 0.15 : 0);
+  const longer = 1 + perkSum('patience') + (saveData.currentShop === 'icecream' ? 0.15 : 0) + (Weather.raining ? 0.35 : 0);
   return 0.0125 / longer;
 }
 function getEatTime() {

@@ -303,6 +303,7 @@ const FX = {
   steam: (P, x, y, z, { a = 0.3 } = {}) => P.emit({ x: x + rand(-0.12, 0.12), y, z: z + rand(-0.08, 0.08), vx: rand(-0.12, 0.12), vy: rand(0.5, 0.85), vz: rand(-0.05, 0.05), drag: 0.35, size: rand(0.22, 0.36), grow: 0.42, color: '#ffffff', a, life: rand(1.1, 1.9) }),
   leaf: (P, x, y, z, { color = '#ffb3cf' } = {}) => P.emit({ x, y, z, vx: rand(-0.5, 0.2), vy: rand(-0.7, -0.4), vz: rand(-0.2, 0.4), drag: 0, size: rand(0.12, 0.2), color, type: 3, rot: rand(TAU), vr: rand(-1.5, 1.5), vf: rand(1.5, 4), life: 6, a: 0.9 }),
   firefly: (P, x, y, z) => P.emit({ x, y, z, vx: rand(-0.35, 0.35), vy: rand(-0.05, 0.2), vz: rand(-0.35, 0.35), drag: 0, size: rand(0.16, 0.26), color: '#d9ff7a', type: 2, life: rand(2, 4) }),
+  firework: (P, x, y, z) => { const c = pick(['#ffd040', '#ff6f9f', '#4fb7f2', '#7dff9a', '#c79bff']); for (let i = 0; i < 40; i++) { const a = rand(TAU), e = rand(-1.2, 1.4), s = 4.6; P.emit({ x, y, z, vx: Math.cos(a) * Math.cos(e) * s, vy: Math.sin(e) * s, vz: Math.sin(a) * Math.cos(e) * s, g: 1.4, drag: 1.4, size: 0.4, color: c, type: 2, life: rand(0.8, 1.4) }); } },
   ring: (P, x, y, z, { color = '#ffd147' } = {}) => { for (let i = 0; i < 34; i++) { const a = i / 34 * TAU; P.emit({ x: x + Math.cos(a) * 0.4, y, z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * 5, vz: Math.sin(a) * 5, vy: 0.35, drag: 2.6, size: 0.42, color, type: 2, life: 0.75 }); } }
 };
 

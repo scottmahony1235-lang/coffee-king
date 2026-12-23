@@ -18,7 +18,7 @@ function upgText(u) {
 }
 
 const UI = {
-  shown: 0, open: null, tab: 'player', styleTab: 'decor', toastN: 0, banners: [], hudT: 0, mapT: 0, picked: null,
+  shown: 0, open: null, tab: 'player', styleTab: 'decor', bookTab: 'regulars', toastN: 0, banners: [], hudT: 0, mapT: 0, picked: null,
 
   init() {
     document.querySelectorAll('[data-ic]').forEach(e => { e.innerHTML = ic(e.dataset.ic) + (e.dataset.label ? `<span>${e.dataset.label}</span>` : ''); });
@@ -52,6 +52,13 @@ const UI = {
   unlocked(pad, txt) { const pic = renderer3D && pad.kind !== 'expansion' ? renderer3D.padPic(pad.id).url() : null; if (pad.kind === 'expansion') this.banner({ icon: 'hammer', title: pad.label, sub: txt }); else { this.toast(`${pad.label}: ${txt}`, KIND_ICON[pad.kind]); if (pic) { const t = $('toasts').lastChild; t.firstChild.outerHTML = `<img src="${pic}" width="44" height="44" alt="">`; } } },
   event(title, sub, icon) { this.banner({ title, sub, icon, ms: 3000 }); },
   trophy(a, rew) { this.toast(`Trophy: ${a.name}  +$${fmt(rew)}`, 'trophy', a.icon); },
+  portrait(r) { return renderer3D ? `<img src="${renderer3D.guestPic(r).url()}" alt="">` : ic('heart'); },
+  hearts(n) { return `<span class="hearts" role="img" aria-label="${n} of ${MAX_HEARTS} hearts">${Array.from({ length: MAX_HEARTS }, (_, i) => ic('heart', i < n ? 'on' : '')).join('')}</span>`; },
+  regular(r, had, h, gift) {
+    if (!had) this.banner({ pic: renderer3D && renderer3D.guestPic(r).url(), icon: 'heart', title: `You met ${r.name}`, sub: 'A new regular! Read their story in the guest book', ms: 3800 });
+    else if (h === MAX_HEARTS && had < h) { this.banner({ pic: renderer3D && renderer3D.guestPic(r).url(), icon: 'heart', title: `${r.name} is a best friend!`, sub: 'All your prices go up 2% for good', ms: 4200 }); AudioFX.lvlUp(); spawnConfetti(world.player.x, 1.6, world.player.z, 24); }
+    else { this.toast(`${r.name} left you $${fmt(gift)}`, 'heart'); $('toasts').lastChild.firstChild.outerHTML = this.portrait(r); }
+  },
   taskDone(t, reward) { this.toast(`${t.text}  +$${fmt(reward)}`, 'check'); const e = $('task'); e.classList.add('done'); setTimeout(() => e.classList.remove('done'), 900); },
   cashGained() { const e = $('cash-pill'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); },
 
@@ -125,7 +132,9 @@ const UI = {
       return ['Style', h + '</div>', true];
     },
     trophies() {
-      const st = curState(), got = ACHIEVEMENTS.filter(a => saveData.achievements[a.id]).length, rec = SECRET_RECIPES.filter(r => r.shop === saveData.currentShop); let h = `<h4>Secret recipes</h4><div class="grid3">` + rec.map(r => { const ok = st.stats.serve >= r.reqServe && st.lvl >= r.reqLvl; return `<div class="tile ${ok ? '' : 'off'}"><span class="emo">${r.icon}</span><strong>${r.name}</strong><small>${ok ? `+${Math.round(r.bonus * 100)}% on every price` : `Level ${r.reqLvl} and ${r.reqServe} guests served`}</small></div>`; }).join('') + `</div><h4>Trophies: ${got} of ${ACHIEVEMENTS.length}</h4><div class="grid3">`;
+      const met = REGULARS.filter(r => heartsOf(r.id)).length, tabs = `<div class="tabs">` + [['regulars', 'heart', 'Regulars'], ['trophies', 'trophy', 'Trophies']].map(([k, i, n]) => `<button class="${this.bookTab === k ? 'on' : ''}" data-act="bookTab" data-arg="${k}">${ic(i)}${n}</button>`).join('') + '</div>';
+      if (this.bookTab === 'regulars') return ['Guest book', tabs + `<p class="muted">You know ${met} of ${REGULARS.length}. Serve them well when they visit to hear more of their story. Every best friend adds 2% to all prices${bestFriends() ? `: +${bestFriends() * 2}% so far` : ''}.</p><div class="guests">` + REGULARS.map(r => { const n = heartsOf(r.id); return `<div class="guest ${n ? '' : 'off'} ${n >= MAX_HEARTS ? 'full' : ''}"><span class="face">${this.portrait(r)}</span><div><strong>${n ? r.name : 'Someone new'}</strong>${this.hearts(n)}<small>${n ? `“${esc(r.lines[n - 1])}”` : r.hint}</small></div></div>`; }).join('') + '</div>'];
+      const st = curState(), got = ACHIEVEMENTS.filter(a => saveData.achievements[a.id]).length, rec = SECRET_RECIPES.filter(r => r.shop === saveData.currentShop); let h = tabs + `<h4>Secret recipes</h4><div class="grid3">` + rec.map(r => { const ok = st.stats.serve >= r.reqServe && st.lvl >= r.reqLvl; return `<div class="tile ${ok ? '' : 'off'}"><span class="emo">${r.icon}</span><strong>${r.name}</strong><small>${ok ? `+${Math.round(r.bonus * 100)}% on every price` : `Level ${r.reqLvl} and ${r.reqServe} guests served`}</small></div>`; }).join('') + `</div><h4>Trophies: ${got} of ${ACHIEVEMENTS.length}</h4><div class="grid3">`;
       h += ACHIEVEMENTS.map(a => { const ok = saveData.achievements[a.id]; return `<div class="tile ${ok ? '' : 'off'}"><span class="emo">${a.icon}</span><strong>${a.name}</strong><small>${a.desc}</small><small><b>${ok ? 'Earned' : '$' + fmt(a.reward * saveData.crownMult)}</b></small></div>`; }).join('') + '</div>';
       const s = st.stats; h += `<h4>${curShop().name} so far</h4><p>${[[s.serve, 'guests served'], [s.perfect || 0, 'perfect serves'], [s.maxCombo || 0, 'best combo'], [s.clean, 'tables wiped'], [s.angry || 0, 'walked out'], [s.pets || 0, 'cat pets']].map(([n, t]) => `<b>${fmt(n)}</b> ${t}`).join(' &nbsp; ')}</p>`; return ['Trophies', h];
     },
@@ -137,8 +146,8 @@ const UI = {
       return ['Settings', `<label class="set"><span>Music</span><input type="range" min="0" max="1" step="0.05" value="${s.music}" data-set="music"></label><label class="set"><span>Sound effects</span><input type="range" min="0" max="1" step="0.05" value="${s.sfx}" data-set="sfx"></label>
         <div class="set"><span>Graphics<small>${renderer3D ? `Auto adjusts to keep things smooth. Now: ${renderer3D.tier}${renderer3D.scale < 1 ? `, ${Math.round(renderer3D.scale * 100)}% sharpness` : ''}` : 'This device has no WebGL, so a simpler view is used'}</small></span>${seg('quality', s.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Mid'], ['high', 'High']])}</div>
         <div class="set"><span>Guide arrow</span>${seg('guide', String(saveData.showGuideArrow), [['true', 'On'], ['false', 'Off']])}</div><div class="set"><span>Screen shake</span>${seg('shake', String(s.shake), [['true', 'On'], ['false', 'Off']])}</div><label class="set"><span>Holiday decorations</span><select data-set="holiday">${opt}</select></label>
-        <div class="btns"><button class="btn soft" data-act="full">${ic('expand')}Full screen</button>${started ? '<button class="btn soft" data-act="home">Title screen</button>' : ''}</div>
-        <h4>Keys</h4><p class="muted">Move: WASD or arrows. Zoom: mouse wheel. U upgrade, M empire, H style, T trophies, G wheel, C catering, N sound, P or Esc settings. Gamepads work too.</p>
+        <div class="btns"><button class="btn soft" data-act="full">${ic('expand')}Full screen</button>${started ? '<button class="btn soft" data-act="home">Title screen</button>' : ''}<button class="btn soft" data-act="share">${ic('share')}Share game</button>${Install.prompt ? `<button class="btn" data-act="install">${ic('cup')}Add to home screen</button>` : ''}</div>
+        <h4>Keys</h4><p class="muted">Move: WASD or arrows. Zoom: mouse wheel. U upgrade, M empire, H style, T trophies, G wheel, C catering, F photo, N sound, P or Esc settings. Gamepads work too.</p>
         <h4>Save code</h4><p class="muted">Your game saves by itself on this device. Copy the code to move it to another one.</p><textarea id="save-code" rows="2" placeholder="Paste a save code here" aria-label="Save code"></textarea><div class="btns"><button class="btn soft" data-act="export">Copy my code</button><button class="btn soft" data-act="import">Load this code</button></div><div class="btns"><button class="btn red" data-act="open" data-arg="reset">Erase progress</button></div>`];
     },
     reset() { return ['Erase everything?', `<p>All nine shops, trophies and hats will be gone. This can't be undone. If you might want them back, copy your save code first.</p><div class="btns"><button class="btn soft" data-act="close">Keep playing</button><button class="btn red" data-act="reset">Erase progress</button></div>`]; }
@@ -152,7 +161,9 @@ const UI = {
   act: {
     open(id) { this.openPanel(id); }, close() { this.close(); },
     play() { Game.start(); },
-    tab(k) { this.tab = k; AudioFX.tap(); this.render(); $('m-body').scrollTop = 0; }, styleTab(k) { this.styleTab = k; AudioFX.tap(); this.render(); },
+    tab(k) { this.tab = k; AudioFX.tap(); this.render(); $('m-body').scrollTop = 0; }, styleTab(k) { this.styleTab = k; AudioFX.tap(); this.render(); }, bookTab(k) { this.bookTab = k; AudioFX.tap(); this.render(); $('m-body').scrollTop = 0; },
+    photo() { Photo.open(); }, snap() { Photo.snap(); }, photoClose() { Photo.close(); }, share() { shareGame(); },
+    install() { const p = Install.prompt; if (p) { p.prompt(); p.userChoice.finally(() => { Install.prompt = null; if (this.open === 'settings') this.render(); }); } },
     upg(key) { const u = ALL_UPGRADES.find(x => x.key === key), st = curState(), lv = st.upgrades[key] || 0, cost = upgCost(u, lv); if (lv >= u.max || st.cash < cost) return; st.cash -= cost; st.upgrades[key] = lv + 1; addXP(14); AudioFX.pop(); AudioFX.cash(Math.min(10, lv)); persistSave(); this.render(); },
     watch(key) { const u = ALL_UPGRADES.find(x => x.key === key); if (u && (curState().upgrades[key] || 0) < u.max) startRewardedAd(Object.assign({}, u, { name: upgText(u)[0] })); },
     hire(role) { const d = STAFF_ROLES.find(x => x.role === role), st = curState(), n = st.staff[role] || 0, cost = staffCost(d, n); if (n >= d.max || st.cash < cost) return; st.cash -= cost; st.staff[role] = n + 1; syncWorkers(); addXP(24); checkTaskComplete(); checkAchievements(); AudioFX.unlockFanfare(); this.toast(`${d.name} joined the team`, 'team'); persistSave(); this.render(); },
@@ -180,9 +191,10 @@ const UI = {
   },
   hotkey(k) {
     const ad = $('modal-reward-ad').classList.contains('open'); if (ad) return;
+    if (Photo.on) { if (k === 'escape' || k === 'f' || k === 'p') Photo.close(); else if (k === 'enter' || k === ' ') Photo.snap(); return; }
     if (k === 'escape' || k === 'p') { if (this.open) this.close(); else this.openPanel('settings'); return; }
     if (!started) { if ((k === 'enter' || k === ' ') && !this.open && !document.activeElement.closest('button')) Game.start(); return; }
-    const map = { u: 'upgrades', m: 'shops', h: 'style', t: 'trophies', g: 'wheel' }; if (map[k]) { AudioFX.unlock(); this.open === map[k] ? this.close() : this.openPanel(map[k]); } else if (k === 'c' && cateringOrder && !this.open) this.act.cater.call(this); else if (k === 'n') this.act.mute.call(this);
+    const map = { u: 'upgrades', m: 'shops', h: 'style', t: 'trophies', g: 'wheel' }; if (map[k]) { AudioFX.unlock(); this.open === map[k] ? this.close() : this.openPanel(map[k]); } else if (k === 'c' && cateringOrder && !this.open) this.act.cater.call(this); else if (k === 'n') this.act.mute.call(this); else if (k === 'f' && !this.open) Photo.open();
   },
 
   // ---- lucky wheel ----
@@ -214,7 +226,7 @@ function updateHUD() {
   const st = curState(), T = (id, v) => { const e = $(id); if (e._v !== v) { e._v = v; e.textContent = v; } }, H = (id, v) => { const e = $(id); if (e._v !== v) { e._v = v; e.innerHTML = v; } };
   T('hud-lvl', st.lvl); T('hud-shop', curShop().name); H('hud-rep', ic('star') + (st.rep || 3).toFixed(1) + (saveData.crownMult > 1 ? ` &nbsp;×${saveData.crownMult.toFixed(2)}` : '')); $('xp-ring').style.strokeDashoffset = 176 * (1 - clamp(st.xp / xpForLevel(st.lvl), 0, 1)); T('hud-rate', st.earnRate > 0.25 ? `$${fmt(st.earnRate * 60)} a minute` : '');
   const t = TASK_TEMPLATES[st.taskIdx]; $('task').hidden = !t; if (t) { const v = Math.min(t.target, getTaskProgress(t)); T('task-text', t.text); T('task-num', `${v}/${t.target}`); $('task-bar').style.width = v / t.target * 100 + '%'; }
-  let b = ''; if (rushActive) b += UI.boost('#c94a24', 'flame', `Rush ${Math.ceil(rushTimer)}`); if (tipBoostTimer > 0) b += UI.boost('#c2487f', 'star', `2× ${Math.ceil(tipBoostTimer)}`); if (speedBoostTimer > 0) b += UI.boost('#2f7fc4', 'bolt', `${Math.ceil(speedBoostTimer)}`); if (comboCount >= 3) b += UI.boost('#b36b00', 'bolt', `${comboCount} in a row`); H('boosts', b);
+  let b = ''; if (Weather.raining) b += UI.boost('#3f6f8f', 'umbrella', '+20%'); if (rushActive) b += UI.boost('#c94a24', 'flame', `Rush ${Math.ceil(rushTimer)}`); if (tipBoostTimer > 0) b += UI.boost('#c2487f', 'star', `2× ${Math.ceil(tipBoostTimer)}`); if (speedBoostTimer > 0) b += UI.boost('#2f7fc4', 'bolt', `${Math.ceil(speedBoostTimer)}`); if (comboCount >= 3) b += UI.boost('#b36b00', 'bolt', `${comboCount} in a row`); H('boosts', b);
   const mu = $('btn-mute'); if (mu._m !== saveData.muted) { mu._m = saveData.muted; mu.innerHTML = ic(saveData.muted ? 'mute' : 'sound'); }
   const w = $('btn-wheel'), rdy = bonusCooldown <= 0; w.classList.toggle('wait', !rdy); T('wheel-lbl', rdy ? 'Spin' : fmtTime(bonusCooldown));
   const n = ALL_UPGRADES.filter(u => (st.upgrades[u.key] || 0) < u.max && upgCost(u, st.upgrades[u.key] || 0) <= st.cash).length + STAFF_ROLES.filter(s => (st.staff[s.role] || 0) < s.max && (!s.reqLvl || st.lvl >= s.reqLvl) && staffCost(s, st.staff[s.role] || 0) <= st.cash).length; const dot = $('upg-dot'); dot.hidden = !n; T('upg-dot', n);
@@ -230,8 +242,15 @@ function orderBubble(g, x, y, s, item, qty, mood, vip) {
   g.drawImage(itemPic(saveData.currentShop, item), -w / 2 + 3, -h + 2, 42, 42); if (qty > 1) { g.fillStyle = '#2e1b12'; g.font = '600 23px Fredoka, sans-serif'; g.textAlign = 'left'; g.fillText('×' + qty, -w / 2 + 43, -h / 2 + 2); g.textAlign = 'center'; }
   if (mood !== null) { g.fillStyle = '#ead9bf'; roundRect(g, -w / 2 + 6, -7, w - 12, 5, 2.5); g.fill(); g.fillStyle = moodCol(mood); roundRect(g, -w / 2 + 6, -7, Math.max(5, (w - 12) * mood), 5, 2.5); g.fill(); } if (vip) drawIcon(g, 'crown', 0, -h - 11, 25, '#e09a12'); g.restore();
 }
+function nameTag(g, x, y, s, r) { g.font = `600 ${16 * s}px Fredoka, sans-serif`; const w = g.measureText(r.name).width + 36 * s; g.fillStyle = '#c2375f'; roundRect(g, x - w / 2, y - 13 * s, w, 26 * s, 13 * s); g.fill(); drawIcon(g, 'heart', x - w / 2 + 15 * s, y + 0.5, 14 * s, '#ffd3de'); g.fillStyle = '#fff'; g.fillText(r.name, x + 9 * s, y + 1); }
+function speech(g, x, y, s, name, text, a) {
+  const f = Math.max(14.5, 17 * s), max = Math.min(250, innerWidth * 0.6), lines = []; g.font = `500 ${f}px Fredoka, sans-serif`; let cur = ''; for (const w of text.split(' ')) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > max && cur) { lines.push(cur); cur = w; } else cur = t; } lines.push(cur);
+  let w = Math.max(...lines.map(l => g.measureText(l).width)); g.font = `600 ${f * 0.92}px Fredoka, sans-serif`; w = Math.max(w, g.measureText(name).width) + 30; const lh = f * 1.22, h = lines.length * lh + f * 1.2 + 18; x = clamp(x, w / 2 + 8, innerWidth - w / 2 - 8);
+  g.globalAlpha = a; g.fillStyle = 'rgba(46,27,18,.25)'; roundRect(g, x - w / 2, y - h + 4, w, h, 16); g.fill(); g.fillStyle = '#fffaf2'; roundRect(g, x - w / 2, y - h, w, h, 16); g.fill(); g.beginPath(); g.moveTo(x - 10, y - 1); g.lineTo(x + 10, y - 1); g.lineTo(x, y + 12); g.closePath(); g.fill();
+  g.fillStyle = '#c2375f'; g.fillText(name, x, y - h + 10 + f * 0.5); g.fillStyle = '#2e1b12'; g.font = `500 ${f}px Fredoka, sans-serif`; lines.forEach((l, i) => g.fillText(l, x, y - h + 12 + f * 1.2 + lh * (i + 0.5))); g.globalAlpha = 1;
+}
 function renderOverlayLabels(proj) {
-  const g = UI.lg, d = UI.ldpr, W = innerWidth, H = innerHeight, st = curState(), p = world.player, t = performance.now() / 1000; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); if (!started) return; g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const g = UI.lg, d = UI.ldpr, W = innerWidth, H = innerHeight, st = curState(), p = world.player, t = performance.now() / 1000; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); if (!started || Photo.on) return; g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const see = (q, m = 60) => !q.behind && q.x > -m && q.x < W + m && q.y > -m && q.y < H + m, S = z => clamp(z / 48, 0.62, 1.25);
   for (const r of REGIONS) { if (r.on(st) || !lotTeaserSafe(r)) continue; const q = proj((r.x0 + r.x1) / 2, 0.8, (r.z0 + r.z1) / 2); if (!see(q, 140) || q.y < 84) continue; const s = S(q.zoom), low = r.lvl > st.lvl; g.font = `600 ${21 * s}px Fredoka, sans-serif`; const w = Math.max(g.measureText(r.name).width, 96 * s) + 34 * s; g.fillStyle = 'rgba(46,27,18,.88)'; roundRect(g, q.x - w / 2, q.y - 30 * s, w, 60 * s, 17 * s); g.fill(); g.fillStyle = '#fff3dc'; g.fillText(r.name, q.x, q.y - 11 * s); g.font = `500 ${16 * s}px Fredoka, sans-serif`; g.fillStyle = '#ffc95c'; g.fillText(low ? `Opens at level ${r.lvl}` : 'Ready to build', q.x, q.y + 13 * s); }
   for (const pad of PAD_DEFS) {
@@ -242,10 +261,11 @@ function renderOverlayLabels(proj) {
   for (const s0 of world.stations) { if (!s0.active) continue; const dist = Math.hypot(p.x - s0.x, p.z - s0.z); if (dist > 5) continue; const q = proj(s0.x, 2.55, s0.z); if (!see(q)) continue; const s = S(q.zoom), full = s0.ready >= s0.maxReady; g.fillStyle = full ? '#2f9a50' : 'rgba(46,27,18,.9)'; roundRect(g, q.x - 34 * s, q.y - 14 * s, 68 * s, 28 * s, 14 * s); g.fill(); g.lineWidth = 4 * s; g.strokeStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.arc(q.x - 20 * s, q.y, 7 * s, 0, TAU); g.stroke(); g.strokeStyle = '#ffc93d'; g.beginPath(); g.arc(q.x - 20 * s, q.y, 7 * s, -Math.PI / 2, -Math.PI / 2 + TAU * (full ? 1 : s0.timer / getBrewDuration(s0.itemType))); g.stroke(); g.fillStyle = '#fff'; g.font = `600 ${17 * s}px Fredoka, sans-serif`; g.fillText(`${s0.ready}/${s0.maxReady}`, q.x + 10 * s, q.y + 1); }
   for (const tb of world.tables) if (tb.active && tb.dirty) { const q = proj(tb.x, 1.6, tb.z); if (!see(q)) continue; const s = S(q.zoom) * (1 + Math.sin(t * 5) * 0.05); g.fillStyle = '#1f938c'; g.beginPath(); g.arc(q.x, q.y, 18 * s, 0, TAU); g.fill(); drawIcon(g, 'sparkle', q.x, q.y, 23 * s, '#fff'); }
   const qs = world.customers.filter(c => { if (c.state !== 'queue') return false; const r = world.registers.find(q => q.id === c.regId), [x, z] = queueSlot(r, c.queueIdx); return Math.hypot(c.x - x, c.z - z) < 2.6; }).sort((a, b) => a.z - b.z || b.queueIdx - a.queueIdx); qs.sort((a, b) => b.queueIdx - a.queueIdx);
-  for (const c of qs) { const q = proj(c.x, c.isVip ? 2.2 : 1.95, c.z); if (!see(q, 90)) continue; orderBubble(g, q.x, q.y, S(q.zoom) * (c.queueIdx ? 0.72 : 1) * (c.patience < 0.25 ? 1 + Math.sin(t * 12) * 0.05 : 1), c.item, c.qty - c.servedQty, c.patience, c.isVip); }
+  for (const c of qs) { const q = proj(c.x, c.isVip ? 2.2 : 1.95, c.z); if (!see(q, 90)) continue; orderBubble(g, q.x, q.y, S(q.zoom) * (c.queueIdx ? 0.72 : 1) * (c.patience < 0.25 ? 1 + Math.sin(t * 12) * 0.05 : 1), c.item, c.qty - c.servedQty, c.patience, c.isVip); if (c.regular) nameTag(g, q.x, q.y - 66 * S(q.zoom) * (c.queueIdx ? 0.72 : 1), S(q.zoom), REGULARS.find(r => r.id === c.regular)); }
   for (const v of world.vehicles) if (v.state === 'queue') { const q = proj(v.x, 2.0, v.z); if (see(q, 90)) orderBubble(g, q.x, q.y, S(q.zoom) * (Math.abs(v.z - DT_WIN_CENTER_Z) < 0.7 ? 1 : 0.72), v.item, v.qty - v.servedQty, null, false); }
   if (royalCritic) { const q = proj(royalCritic.x, 2.4, royalCritic.z); if (see(q, 90)) orderBubble(g, q.x, q.y, S(q.zoom) * 1.12, royalCritic.item, 1, royalCritic.timer / royalCritic.maxTimer, true); }
   if (p.stack.length >= getPlayerMaxStack()) { const q = proj(p.x, 0.75, p.z); outlined(g, 'Full', q.x, q.y + 46 * S(q.zoom), 17 * S(q.zoom), '#ffd76a'); }
+  for (const c of world.customers) if (c.sayT > 0) { const q = proj(c.x, 2.05, c.z); if (see(q, 120)) speech(g, q.x, q.y, S(q.zoom), REGULARS.find(r => r.id === c.regular).name, c.say, Math.min(1, c.sayT * 2.5, (7 - c.sayT) * 5)); }
   for (const f of world.floats) { const q = proj(f.x, f.y, f.z); if (!see(q)) continue; const big = f.cls === 'banner', a = Math.min(1, f.life * 2.2), k = Math.min(1, (1 - f.life) * 9 + 0.3); g.globalAlpha = a; outlined(g, f.text, q.x, q.y, (big ? 34 : 22) * S(q.zoom) * k, { cash: '#8df0a5', xp: '#fff1c2', banner: '#ffd23f', bad: '#ff9a86' }[f.cls] || '#fff'); g.globalAlpha = 1; }
   // arrow at the screen edge when the goal is out of view
   const tg = renderer3D ? renderer3D.guide : null; if (tg) { const q = proj(tg.x, 0.5, tg.z); if (!see(q, -40)) { const cx = W / 2, cy = H / 2, a = Math.atan2(q.y - cy, q.x - cx) + (q.behind ? Math.PI : 0), r = Math.min(Math.abs((W / 2 - 60) / Math.cos(a)), Math.abs((H / 2 - 130) / Math.sin(a))), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; g.save(); g.translate(x, y); g.rotate(a); g.scale(1 + Math.sin(t * 6) * 0.07, 1); g.fillStyle = '#2e1b12'; g.beginPath(); g.arc(0, 0, 25, 0, TAU); g.fill(); g.fillStyle = '#ffc13b'; g.beginPath(); g.moveTo(19, 0); g.lineTo(-9, -10); g.lineTo(-3, 0); g.lineTo(-9, 10); g.closePath(); g.fill(); g.restore(); } }
