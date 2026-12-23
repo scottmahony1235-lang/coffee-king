@@ -78,10 +78,16 @@ function loadSave() {
   return defaultSave();
 }
 let saveData = loadSave();
-let saveTimer = 4;
+let saveTimer = 4, saveWarned = false, staleTab = false, savedRaw = readSave();
+function readSave() { try { return localStorage.getItem(SAVE_KEY); } catch (_) { return null; } }
+// True when the game was also played in another tab since this one last saved.
+function playedElsewhere() { const now = readSave(); return !!now && now !== savedRaw; }
 function persistSave() {
   if (started) saveData.lastSeen = Date.now();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch (_) {}
+  if (!staleTab && !document.hasFocus()) staleTab = playedElsewhere();
+  if (staleTab) return; // a forgotten tab must not undo newer progress
+  try { const raw = JSON.stringify(saveData); localStorage.setItem(SAVE_KEY, raw); savedRaw = raw; }
+  catch (_) { if (!saveWarned && started) { saveWarned = true; UI.toast("This browser won't let the game save. Copy your save code in Settings", 'gear'); } }
 }
 
 let started = false, paused = false, activeRenderer = '2d', renderer3D = null, lastDt = 0.016, camShake = 0;

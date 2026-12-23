@@ -84,74 +84,25 @@ class Batch {
   cap(mat, r, len, col, x, y, z, o) { return this.add(mat, capGeo(r, len, sides(r, 12)), col, x, y, z, o); }
   cone(mat, r, h, col, x, y, z, o) { return this.add(mat, coneGeo(r, h, sides(r, o && o.seg || 16)), col, x, y + h / 2, z, o); }
 
-  merge(mat, ao = 0.3) {
-    const list = this.parts[mat]; if (!list) return null;
-    let nv = 0, ni = 0;
-    for (const p of list) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), nm = new THREE.Matrix3();
-    let vo = 0, io = 0;
-    for (const p of list) {
-      const gp = p.geo.attributes.position, gn = p.geo.attributes.normal, e = p.M.elements; nm.getNormalMatrix(p.M); const ne = nm.elements;
-      _col.set(p.col); let y0 = 0, yr = 1;
-      if (p.top) { _col2.set(p.top); if (!p.geo.boundingBox) p.geo.computeBoundingBox(); y0 = p.geo.boundingBox.min.y; yr = p.geo.boundingBox.max.y - y0 || 1; }
-      const r = _col.r, g = _col.g, b = _col.b, r2 = _col2.r, g2 = _col2.g, b2 = _col2.b, pa = gp.array, na = gn.array;
-      for (let i = 0, k = vo * 3; i < gp.count; i++, k += 3) {
-        const x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2], a = na[i * 3], c = na[i * 3 + 1], d = na[i * 3 + 2];
-        pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-        let nx = ne[0] * a + ne[3] * c + ne[6] * d, ny = ne[1] * a + ne[4] * c + ne[7] * d, nz = ne[2] * a + ne[5] * c + ne[8] * d; const l = Math.hypot(nx, ny, nz) || 1;
-        nor[k] = nx / l; nor[k + 1] = ny / l; nor[k + 2] = nz / l;
-        const f = ao ? 1 - ao * (1 - smooth(-0.02, 0.6, pos[k + 1])) : 1, t = p.top ? (y - y0) / yr : 0;
-        col[k] = (r + (p.top ? (r2 - r) * t : 0)) * f; col[k + 1] = (g + (p.top ? (g2 - g) * t : 0)) * f; col[k + 2] = (b + (p.top ? (b2 - b) * t : 0)) * f;
-      }
-      if (p.geo.index) { const ia = p.geo.index.array; for (let i = 0; i < ia.length; i++) idx[io + i] = ia[i] + vo; io += ia.length; } else { for (let i = 0; i < gp.count; i++) idx[io + i] = vo + i; io += gp.count; }
-      vo += gp.count;
-    }
-    const out = new THREE.BufferGeometry();
-    out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.setIndex(new THREE.BufferAttribute(idx, 1));
-    return out;
-  }
-  build(parent, { cast = true, ao = 0.3 } = {}) {
-    for (const mat in this.parts) {
-      const g = this.merge(mat, UNLIT[mat] ? 0 : ao), m = new THREE.Mesh(g, MAT[mat]);
-      m.userData.own = true; m.castShadow = cast && !UNLIT[mat] && mat !== 'window' && mat !== 'water'; m.receiveShadow = !UNLIT[mat]; if (mat === 'glass') m.renderOrder = 2;
-      parent.add(m);
-    }
+  // Everything of one kind as a list for pack().
+  list(mats, ao = 0.3) { const out = []; for (const fin of mats) for (const p of this.parts[fin] || []) out.push({ geo: p.geo, col: p.col, top: p.top, M: p.M, fin, ao: NO_CAST[fin] && fin !== 'window' && fin !== 'water' ? 0 : ao }); return out; }
+  // still: this never turns or moves, so faces no one can see are skipped. cell: also skip floor tiles that are off screen.
+  build(parent, { cast = true, ao = 0.3, still = false, cell = 0 } = {}) {
+    const groups = {}; for (const p of this.list(Object.keys(this.parts), ao)) { const k = OWN_DRAW[p.fin] ? p.fin : 'solid'; (groups[k] || (groups[k] = [])).push(p); }
+    const join = still && cast && groups.solid; if (join) for (const k of ['leaf', 'umbrella']) if (groups[k]) groups.solid.push(...groups[k].map(p => Object.assign({}, p, { only: true }))); // one shadow draw for everything
+    for (const k in groups) { const m = solidMesh(pack(groups[k], { still, cell }), MAT[k], cast && (k === 'solid' || !join), k !== 'glass'); m.userData.own = true; if (k === 'glass') m.renderOrder = 2; parent.add(m); }
     return parent;
   }
-}
-function disposeTree(o) { o.traverse(m => { if (m.userData.own) { m.geometry.dispose(); if (m.userData.ownMat) { if (m.material.map && m.userData.ownMap) m.material.map.dispose(); m.material.dispose(); } } }); }
+}function disposeTree(o) { o.traverse(m => { if (m.userData.own) { m.geometry.dispose(); if (m.userData.ownMat) { if (m.material.map && m.userData.ownMap) m.material.map.dispose(); m.material.dispose(); } } }); }
 
 // ==================== MATERIALS ====================
-const MAT = {}, UNLIT = { glow: 1, lamp: 1, glass: 1, pane: 1 };
+const MAT = {};
 // Screen position, radius and depth of the player: leaves and umbrellas in front of them dissolve.
 const seeThrough = { value: new THREE.Vector4(-999, -999, 0, 0) };
 function makeMaterials() {
-  const std = (roughness, metalness = 0, extra = {}, rim = 0) => {
-    const m = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness, metalness }, extra));
-    if (rim) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float rimK = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 3.2); outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * rimK * ${rim.toFixed(2)};\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'rim' + rim; }
-    return m;
-  };
-  Object.assign(MAT, {
-    matte: std(0.86), fabric: std(0.95, 0, {}, 0.25), satin: std(0.48), gloss: std(0.16), metal: std(0.24, 0.92), toy: std(0.6, 0, {}, 0.55), item: std(0.4, 0, {}, 0.4), leaf: std(0.8, 0, {}, 0.45),
-    glass: std(0.04, 0, { transparent: true, opacity: 0.26, depthWrite: false }),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ vertexColors: true }), window: std(0.12, 0.1, { emissive: 0xffffff, emissiveIntensity: 0 })
-  });
-  // windows glow with their own colour at night
-  MAT.window.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= mix(vec3(1.0, 0.62, 0.26), vColor.rgb, 0.25) * step(0.42, vColor.r);'); };
-  MAT.glow.color.setScalar(1.7);
-  MAT.pane = new THREE.MeshBasicMaterial({ vertexColors: true });
-  MAT.water = std(0.06, 0, { emissive: 0x2a9cc4, emissiveIntensity: 0.18 });
-  MAT.umbrella = std(0.9, 0, { side: THREE.DoubleSide });
-  for (const k of ['umbrella', 'leaf']) {
-    const prev = MAT[k].onBeforeCompile;
-    MAT[k].onBeforeCompile = s => {
-      prev(s); s.uniforms.uSee = seeThrough;
-      s.fragmentShader = 'uniform vec4 uSee;\n' + s.fragmentShader.replace('void main() {', 'void main() {\n  float seeD = distance(gl_FragCoord.xy, uSee.xy) / max(1.0, uSee.z); if (seeD < 1.0 && gl_FragCoord.z < uSee.w && fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25))) * 0.9 + 0.12 > seeD * seeD) discard;');
-    };
-    MAT[k].customProgramCacheKey = () => 'see' + k;
-  }
-}
-function makeEnv(gl) {
+  speedUpShaders(); makeDepthMaterials();
+  Object.assign(MAT, { solid: finishMaterial(), many: finishMaterial(), people: finishMaterial({}, { people: true }), leaf: finishMaterial({}, { see: true }), umbrella: finishMaterial({ side: THREE.DoubleSide }, { see: true }), glass: finishMaterial({ transparent: true, opacity: 0.26, depthWrite: false }) });
+}function makeEnv(gl) {
   const s = new THREE.Scene();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 p; void main(){ float h = p.y; vec3 c = mix(vec3(.62,.5,.4), vec3(.9,.93,1.), smoothstep(-.25,.25,h)); c = mix(c, vec3(.5,.66,.95), smoothstep(.2,1.,h)); gl_FragColor = vec4(c, 1.); }' }));
   s.add(dome);
@@ -262,7 +213,7 @@ class Decals {
 // ==================== PARTICLES ====================
 class Particles {
   constructor(cap = 1400) {
-    this.cap = cap; this.i = 0; this.p = Array.from({ length: cap }, () => ({ life: 0 }));
+    this.cap = cap; this.i = 0; this.p = Array.from({ length: cap }, () => ({ life: 0, on: false })); this.live = [];
     this.pos = new Float32Array(cap * 3); this.colr = new Float32Array(cap * 4); this.dat = new Float32Array(cap * 4);
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aCol', new THREE.BufferAttribute(this.colr, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aDat', new THREE.BufferAttribute(this.dat, 4).setUsage(THREE.DynamicDrawUsage));
@@ -280,20 +231,21 @@ class Particles {
     });
     this.mesh = new THREE.Points(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
-  emit(o) { const p = this.p[this.i]; this.i = (this.i + 1) % this.cap; Object.assign(p, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0.6, size: 0.2, grow: 0, type: 0, rot: 0, vr: 0, life: 1, max: 1, a: 1, floor: false, flip: 1, vf: 0 }, o); p.max = p.life; _col.set(o.color || '#ffffff'); p.r = _col.r; p.gg = _col.g; p.b = _col.b; }
+  emit(o) { const p = this.p[this.i]; this.i = (this.i + 1) % this.cap; Object.assign(p, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0.6, size: 0.2, grow: 0, type: 0, rot: 0, vr: 0, life: 1, max: 1, a: 1, floor: false, flip: 1, vf: 0 }, o); p.max = p.life; if (!p.on) { p.on = true; this.live.push(p); } _col.set(o.color || '#ffffff'); p.r = _col.r; p.gg = _col.g; p.b = _col.b; }
+  // Only living particles are visited and sent, so an empty sky costs nothing.
   update(dt) {
-    for (let i = 0; i < this.cap; i++) {
-      const p = this.p[i]; if (p.life <= 0) { this.colr[i * 4 + 3] = 0; continue; }
-      p.life -= dt; const k = Math.exp(-p.drag * dt); p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vr * dt; p.size += p.grow * dt; p.flip += p.vf * dt;
+    let n = 0; const { pos, colr, dat, live } = this;
+    for (let j = 0; j < live.length; j++) {
+      const p = live[j];
+      p.life -= dt; const k = Math.exp(-p.drag * dt); p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vr * dt; p.size += p.grow * dt; p.flip += p.vf * dt; if (p.life <= 0) { p.on = false; continue; } live[n] = p;
       if (p.floor && p.y < 0.06) { p.y = 0.06; p.vy *= -0.2; p.vx *= 0.7; p.vz *= 0.7; p.vr *= 0.6; p.vf *= 0.5; }
-      const u = 1 - Math.max(0, p.life) / p.max, a = p.a * Math.min(1, u * 9) * Math.min(1, (1 - u) * 2.6);
-      this.pos[i * 3] = p.x; this.pos[i * 3 + 1] = p.y; this.pos[i * 3 + 2] = p.z; this.colr[i * 4] = p.r; this.colr[i * 4 + 1] = p.gg; this.colr[i * 4 + 2] = p.b; this.colr[i * 4 + 3] = a;
-      this.dat[i * 4] = p.size; this.dat[i * 4 + 1] = p.rot; this.dat[i * 4 + 2] = p.type; this.dat[i * 4 + 3] = Math.cos(p.flip);
+      const u = 1 - p.life / p.max, a = n * 3, b = n * 4; n++;
+      pos[a] = p.x; pos[a + 1] = p.y; pos[a + 2] = p.z; colr[b] = p.r; colr[b + 1] = p.gg; colr[b + 2] = p.b; colr[b + 3] = p.a * Math.min(1, u * 9) * Math.min(1, (1 - u) * 2.6);
+      dat[b] = p.size; dat[b + 1] = p.rot; dat[b + 2] = p.type; dat[b + 3] = Math.cos(p.flip);
     }
-    for (const n of ['position', 'aCol', 'aDat']) this.geo.attributes[n].needsUpdate = true;
+    live.length = n; this.geo.setDrawRange(0, n); this.mesh.visible = n > 0; const A = this.geo.attributes; sendUsed(A.position, n * 3); sendUsed(A.aCol, n * 4); sendUsed(A.aDat, n * 4);
   }
-}
-const FX = {
+}const FX = {
   burst: (P, x, y, z, { color = '#fff', count = 8, spread = 1.6 } = {}) => { for (let i = 0; i < count; i++) { const a = rand(TAU), s = 0.4 + rand(spread); P.emit({ x, y, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rand(1.4, 3.6), g: 8, size: rand(0.1, 0.22), color, type: 1, life: rand(0.45, 0.85), floor: true }); } },
   sparkle: (P, x, y, z, { count = 6, color = '#ffd76a', spread = 1.3 } = {}) => { for (let i = 0; i < count; i++) { const a = rand(TAU), s = rand(spread); P.emit({ x: x + rand(-0.3, 0.3), y: y + rand(-0.2, 0.3), z: z + rand(-0.3, 0.3), vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rand(0.5, 2), g: 1.2, size: rand(0.25, 0.55), color, type: 2, life: rand(0.4, 0.95), vr: rand(-3, 3) }); } },
   confetti: (P, x, y, z, { count = 60 } = {}) => { const cols = ['#ffd040', '#4fd37a', '#ff6f9f', '#4fb7f2', '#fff3b0', '#b18cff', '#ff8a4c']; for (let i = 0; i < count; i++) { const a = rand(TAU), s = rand(0.6, 4.2); P.emit({ x, y, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rand(3.5, 8), g: 6.5, drag: 1.5, size: rand(0.16, 0.28), color: pick(cols), type: 3, rot: rand(TAU), vr: rand(-7, 7), flip: rand(TAU), vf: rand(6, 15), life: rand(1.3, 2.6), floor: true }); } },
@@ -314,13 +266,15 @@ class Post {
     this.gl = gl; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', mk = (uniforms, fs, extra) => new THREE.ShaderMaterial(Object.assign({ uniforms, vertexShader: vs, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false }, extra));
-    this.down = mk({ t: { value: null }, px: { value: new THREE.Vector2() } }, `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; vec3 s(float x, float y){ return min(texture2D(t, vUv + px * vec2(x, y)).rgb, vec3(24.0)); }
-      void main(){ vec3 c = s(0., 0.) * 0.25 + (s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) * 0.125 + (s(-2., 0.) + s(2., 0.) + s(0., -2.) + s(0., 2.)) * 0.0625; gl_FragColor = vec4(c, 1.0); }`);
+    this.down = mk({ t: { value: null }, px: { value: new THREE.Vector2() }, gain: { value: 1 } }, `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float gain; vec3 s(float x, float y){ return min(texture2D(t, vUv + px * vec2(x, y)).rgb, vec3(24.0)); }
+      void main(){ vec3 c = s(0., 0.) * 0.25 + (s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) * 0.125 + (s(-2., 0.) + s(2., 0.) + s(0., -2.) + s(0., 2.)) * 0.0625; gl_FragColor = vec4(c * gain, 1.0); }`);
     this.up = mk({ t: { value: null }, px: { value: new THREE.Vector2() } }, `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; vec3 s(float x, float y){ return texture2D(t, vUv + px * vec2(x, y)).rgb; }
       void main(){ vec3 c = s(0., 0.) * 0.25 + (s(-1., 0.) + s(1., 0.) + s(0., -1.) + s(0., 1.)) * 0.125 + (s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) * 0.0625; gl_FragColor = vec4(c, 1.0); }`, { blending: THREE.AdditiveBlending, transparent: true });
-    this.out = mk({ t: { value: null }, b: { value: null }, s: { value: null }, bloom: { value: 0.1 }, tilt: { value: 0 }, exposure: { value: 1 }, sat: { value: 1.08 }, vig: { value: 0.3 }, tint: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 } },
-      `varying vec2 vUv; uniform sampler2D t, b, s; uniform float bloom, tilt, exposure, sat, vig, time; uniform vec3 tint; ${NEUTRAL_GLSL}
-      void main(){ vec4 src = texture2D(t, vUv); vec3 c = src.rgb;
+    this.out = mk({ t: { value: null }, b: { value: null }, s: { value: null }, bloom: { value: 0.1 }, tilt: { value: 0 }, exposure: { value: 1 }, sat: { value: 1.08 }, vig: { value: 0.3 }, tint: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 }, sharp: { value: 0 }, px: { value: new THREE.Vector2() } },
+      `varying vec2 vUv; uniform sampler2D t, b, s; uniform float bloom, tilt, exposure, sat, vig, time, sharp; uniform vec2 px; uniform vec3 tint; ${NEUTRAL_GLSL}
+      void main(){ vec3 c = texture2D(t, vUv).rgb;
+        // when drawn smaller than the screen, crisp the edges back up, never past their brightest or darkest neighbour
+        if (sharp > 0.0) { vec3 n = texture2D(t, vUv + vec2(0.0, px.y)).rgb, s2 = texture2D(t, vUv - vec2(0.0, px.y)).rgb, e = texture2D(t, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(t, vUv - vec2(px.x, 0.0)).rgb; c = clamp(c + (c * 4.0 - n - s2 - e - w) * sharp, min(c, min(min(n, s2), min(e, w))), max(c, max(max(n, s2), max(e, w)))); }
         if (tilt > 0.0) { float k = tilt * (smoothstep(0.70, 1.0, vUv.y) + smoothstep(0.16, 0.0, vUv.y) * 0.8); c = mix(c, texture2D(s, vUv).rgb, clamp(k, 0.0, 1.0)); }
         if (bloom > 0.0) c = mix(c, texture2D(b, vUv).rgb / 4.0, bloom);
         c *= exposure * tint; c = neutralTone(c); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(vec3(0.0), mix(vec3(l), c, sat));
@@ -329,19 +283,19 @@ class Post {
         c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0; gl_FragColor = vec4(c, 1.0); }`);
   }
   setup(w, h, msaa, bloom) {
-    this.dispose(); this.bloomOn = bloom;
+    this.dispose(); this.bloomOn = bloom; this.out.uniforms.px.value.set(1 / w, 1 / h);
     const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
     this.main = new THREE.WebGLRenderTarget(w, h, Object.assign({}, o, { samples: msaa, depthBuffer: true })); this.chain = [];
-    if (bloom) for (let i = 0, a = w >> 1, b = h >> 1; i < 5 && a > 8 && b > 8; i++, a >>= 1, b >>= 1) this.chain.push(new THREE.WebGLRenderTarget(a, b, o));
-    if (bloom) this.soft = new THREE.WebGLRenderTarget(w >> 1, h >> 1, o);
+    if (bloom) for (let i = 0, a = w >> 2, b = h >> 2; i < 4 && a > 4 && b > 4; i++, a >>= 1, b >>= 1) this.chain.push(new THREE.WebGLRenderTarget(a, b, o));
+    if (bloom) this.soft = new THREE.WebGLRenderTarget(w >> 2, h >> 2, o);
   }
   dispose() { if (this.main) this.main.dispose(); if (this.soft) this.soft.dispose(); (this.chain || []).forEach(r => r.dispose()); this.soft = null; }
   pass(mat, rt) { this.quad.material = mat; this.gl.setRenderTarget(rt); this.gl.render(this.scene, this.cam); }
   render(scene, cam) {
     const gl = this.gl, C = this.chain, ac = gl.autoClear; gl.setRenderTarget(this.main); gl.clear(); gl.render(scene, cam);
     if (C.length) {
-      let src = this.main; for (const r of C) { this.down.uniforms.t.value = src.texture; this.down.uniforms.px.value.set(1 / src.width, 1 / src.height); this.pass(this.down, r); src = r; }
-      this.down.uniforms.t.value = C[1].texture; this.down.uniforms.px.value.set(0.6 / C[1].width, 0.6 / C[1].height); this.pass(this.down, this.soft);
+      const D = this.down.uniforms; let src = this.main; for (const r of C) { D.gain.value = src === this.main ? 2 : src === C[0] ? 0.5 : 1; this.down.uniforms.t.value = src.texture; this.down.uniforms.px.value.set(1 / src.width, 1 / src.height); this.pass(this.down, r); src = r; }
+      if (this.out.uniforms.tilt.value > 0) { D.gain.value = 0.5; D.t.value = C[0].texture; D.px.value.set(0.6 / C[0].width, 0.6 / C[0].height); this.pass(this.down, this.soft); }
       gl.autoClear = false;
       for (let i = C.length - 1; i > 0; i--) { this.up.uniforms.t.value = C[i].texture; this.up.uniforms.px.value.set(1 / C[i].width, 1 / C[i].height); this.pass(this.up, C[i - 1]); }
       gl.autoClear = ac;

@@ -67,24 +67,32 @@ function charGeos(L) {
   for (const s of [-1, 1]) { eyes.sph('gloss', 0.044, '#1d1512', s * 0.125, 0, 0.325, { s: [0.92, 1.28, 0.55], ry: s * 0.3 }); eyes.sph('glow', 0.013, '#ffffff', s * 0.125 + 0.014, 0.022, 0.352); }
   const sleeve = L.style === 'tee' || L.apron ? 0.5 : 1; arm.cap(T, 0.076, 0.17, sleeve < 1 ? L.skin : L.top, 0, -0.13, 0); if (sleeve < 1) arm.cap(T, 0.086, 0.06, L.top, 0, -0.06, 0); arm.sph(T, 0.082, L.skin, 0, -0.27, 0.01);
   leg.cap(T, 0.088, 0.07, dress ? L.skin : bottom, 0, -0.06, 0); leg.sph(T, 0.1, L.shoe || '#3a2a22', 0, -0.175, 0.035, { s: [0.95, 0.62, 1.45] });
-  // one material per limb keeps a crowd cheap to draw
-  for (const b of [body, head, arm, leg, eyes]) for (const m of ['satin', 'gloss', 'fabric']) if (b.parts[m]) { (b.parts[T] || (b.parts[T] = [])).push(...b.parts[m]); delete b.parts[m]; }
-  eyes.parts[T].push(...eyes.parts.glow); delete eyes.parts.glow;
-  r = { body, head, arm, leg, eyes }; _charGeo.set(L.key, r); r.parts = {};
-  for (const k of ['body', 'head', 'arm', 'leg', 'eyes']) r.parts[k] = Object.keys(r[k].parts).map(m => ({ m, g: r[k].merge(m, k === 'body' || k === 'leg' ? 0.16 : 0) }));
-  return r;
+  const out = [], from = [body, head, eyes, arm, arm, leg, leg];
+  // belts, buttons and other trim sit flush with the body, so only the big shapes need to cast a shadow
+  const bulky = p => { p.geo.boundingBox || p.geo.computeBoundingBox(); const s = p.geo.boundingBox.getSize(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().extractRotation(p.M)), k = p.M.getMaxScaleOnAxis(); return p.geo.type !== 'TorusGeometry' && Math.max(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)) * k > 0.17 && (p.col === L.cape || !(p.geo.parameters && p.geo.parameters.phiLength < 3)); };
+  from.forEach((b, bone) => { for (const p of b.list(Object.keys(b.parts), b === body || b === leg ? 0.16 : 0)) out.push(Object.assign(p, { bone, fin: p.fin === 'metal' || (p.fin === 'glow' && b !== eyes) ? p.fin : T, cast: (b === body || b === head) && bulky(p) })); });
+  _charGeo.set(L.key, r = out); return r;
 }
+// The seven moving parts, as plain nodes to pose.
+function buildRig() {
+  const g = new THREE.Group(), u = g.userData, node = (k, parent, x, y, z) => { const n = u[k] = new THREE.Group(); n.position.set(x, y, z); parent.add(n); return n; };
+  node('body', g, 0, 0, 0); node('head', u.body, 0, 0.86, 0); node('eyes', u.head, 0, 0.3, 0);
+  for (const [k, s] of [['armL', -1], ['armR', 1]]) node(k, u.body, s * 0.285, 0.7, 0).rotation.z = s * 0.24;
+  for (const [k, s] of [['legL', -1], ['legR', 1]]) node(k, g, s * 0.135, 0.235, 0);
+  u.blink = rand(1, 5); u.seed = rand(100); return g;
+}
+const _charPack = new Map();
+function charPack(L) { let g = _charPack.get(L.key); if (!g) _charPack.set(L.key, g = pack(charGeos(L))); return g; }
 function buildChar(L) {
-  const { parts } = charGeos(L), g = new THREE.Group(), u = g.userData, mk = (k, parent, shadow) => { for (const { m, g: geo } of parts[k]) { const q = new THREE.Mesh(geo, MAT[m]); q.castShadow = shadow; q.receiveShadow = k === 'body'; parent.add(q); } };
-  u.body = new THREE.Group(); g.add(u.body); mk('body', u.body, true);
-  u.head = new THREE.Group(); u.head.position.y = 0.86; u.body.add(u.head); mk('head', u.head, true);
-  u.eyes = new THREE.Group(); u.eyes.position.set(0, 0.3, 0); u.head.add(u.eyes); mk('eyes', u.eyes, false);
-  for (const [k, s] of [['armL', -1], ['armR', 1]]) { const a = u[k] = new THREE.Group(); a.position.set(s * 0.285, 0.7, 0); a.rotation.z = s * 0.24; u.body.add(a); mk('arm', a, false); }
-  for (const [k, s] of [['legL', -1], ['legR', 1]]) { const a = u[k] = new THREE.Group(); a.position.set(s * 0.135, 0.235, 0); g.add(a); mk('leg', a, false); }
-  u.blink = rand(1, 5); u.seed = rand(100);
+  const g = buildRig(), row = Bones.free.pop(), m = new THREE.Mesh(charPack(L), MAT.people); g.userData.row = row;
+  m.position.set(row, 0, 0); m.updateMatrix(); m.matrixAutoUpdate = false; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.customDepthMaterial = DEPTH.people; m.onBeforeRender = rangeView; m.onBeforeShadow = rangeCast; g.userData.mesh = m;
   return g;
 }
-function buildCat() {
+// A frozen figure for the little pictures in the menus.
+function charStatue(L, pose, only) {
+  const g = buildRig(); if (pose) pose(g.userData); g.updateMatrixWorld(true);
+  return solidMesh(pack(charGeos(L).filter(p => !only || only.includes(PARTS[p.bone])).map(p => Object.assign({}, p, { bone: 0, M: g.userData[PARTS[p.bone]].matrixWorld.clone().multiply(p.M) }))), MAT.solid);
+}function buildCat() {
   const b = new Batch(), h = new Batch(), t = new Batch(), W = '#fff6ea', O = '#e8954a', K = '#4a3a34';
   b.sph(T, 0.2, W, 0, 0.2, 0, { s: [0.85, 0.85, 1.25], top: O }); b.sph(T, 0.13, O, 0.03, 0.29, -0.1, { s: [1, 0.6, 1.2] }); b.sph(T, 0.09, K, -0.07, 0.28, 0.05, { s: [1, 0.6, 1.1] }); for (const [x, z] of [[-0.09, 0.15], [0.09, 0.15], [-0.09, -0.14], [0.09, -0.14]]) b.cap(T, 0.045, 0.07, W, x, 0.07, z);
   h.sph(T, 0.17, W, 0, 0, 0, { s: [1.08, 0.92, 0.95], top: O }); for (const s of [-1, 1]) { h.cone(T, 0.07, 0.12, s < 0 ? K : O, s * 0.1, 0.1, 0, { rz: -s * 0.3, s: [1, 1, 0.6] }); h.cone(T, 0.04, 0.08, '#ffb0bd', s * 0.1, 0.105, 0.02, { rz: -s * 0.3, s: [1, 1, 0.5] }); h.sph('gloss', 0.026, '#1d2a1a', s * 0.07, 0.01, 0.145, { s: [0.8, 1.25, 0.5] }); for (const y of [-0.04, -0.06]) h.cap('satin', 0.004, 0.1, '#ffffff', s * 0.14, y, 0.12, { rz: Math.PI / 2 + s * 0.15 }); } h.sph(T, 0.02, '#ff8fa0', 0, -0.03, 0.165); h.sph(T, 0.055, '#fffaf3', 0, -0.055, 0.125, { s: [1.3, 0.8, 0.8] });
@@ -105,9 +113,9 @@ function buildCar(color, kind) {
     for (const s of [-1, 1]) { b.sph('glow', 0.13, '#fff2c8', s * 0.56, 0.58, 1.46, { s: [1.1, 0.85, 0.4] }); b.box('glow', 0.3, 0.12, 0.05, 0.02, '#d8241c', s * 0.56, 0.54, -1.5); b.sph('gloss', 0.1, c, s * 0.92, 0.88, 0.5, { s: [0.7, 0.8, 0.6] }); }
     b.box('metal', 0.8, 0.12, 0.06, 0.03, '#c5ccd1', 0, 0.42, 1.5); b.box('satin', 1.6, 0.12, 0.14, 0.05, '#e9ecef', 0, 0.3, 1.48); b.box('satin', 1.6, 0.12, 0.14, 0.05, '#e9ecef', 0, 0.3, -1.48);
     const w = new Batch(); for (const s of [-1, 1]) { w.cyl('matte', 0.31, 0.31, 0.24, '#1f2124', s * 0.8, -0.12, 0, { rz: Math.PI / 2, bev: 0.05, seg: 20 }); w.cyl('metal', 0.18, 0.18, 0.26, '#dfe4e8', s * 0.8, -0.13, 0, { rz: Math.PI / 2, seg: 12 }); for (let i = 0; i < 4; i++) w.box('satin', 0.27, 0.05, 0.3, 0.01, '#8c959b', s * 0.8, -0.025, 0, { rx: i * Math.PI / 4 }); }
-    parts = { body: Object.keys(b.parts).map(m => ({ m, g: b.merge(m, 0.2) })), axle: Object.keys(w.parts).map(m => ({ m, g: w.merge(m, 0) })) }; _carGeo.set(key, parts);
+    parts = { body: pack(b.list(Object.keys(b.parts), 0.2)), axle: pack(w.list(Object.keys(w.parts), 0)) }; _carGeo.set(key, parts);
   }
-  const g = new THREE.Group(), u = g.userData, add = (list, to) => list.forEach(({ m, g: geo }) => { const q = new THREE.Mesh(geo, MAT[m]); q.castShadow = m !== 'glow'; to.add(q); });
+  const g = new THREE.Group(), u = g.userData, add = (geo, to) => to.add(solidMesh(geo, MAT.solid, true, false));
   u.chassis = new THREE.Group(); add(parts.body, u.chassis); g.add(u.chassis); u.axles = [0.92, -0.92].map(z => { const a = new THREE.Group(); a.position.set(0, 0.31, z); add(parts.axle, a); g.add(a); return a; });
   return g;
 }

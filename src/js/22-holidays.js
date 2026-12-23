@@ -58,16 +58,14 @@
     return null;
   }
 
-  let _holidayAutoCacheKey = '', _holidayAutoId = null;
+  let _holidayAutoCacheKey = '', _holidayAutoId = null, _holidayNextLook = 0;
   function getActiveHoliday() {
     const pref = (typeof saveData !== 'undefined' && saveData && saveData.holidayPref) ? saveData.holidayPref : 'auto';
     if (pref === 'off') return null;
     if (pref !== 'auto') return HOLIDAY_THEMES.find(h => h.id === pref) || null;
-    const p = getSydneyDateParts();
-    const dk = `${p.year}-${p.month}-${p.day}`;
-    if (dk !== _holidayAutoCacheKey) {
-      _holidayAutoCacheKey = dk;
-      _holidayAutoId = detectSydneyHoliday(p.year, p.month, p.day);
+    if (!_holidayAutoCacheKey || Date.now() > _holidayNextLook) { // asked for many times a frame, so only look at the calendar every 20 seconds
+      const p = getSydneyDateParts(), dk = `${p.year}-${p.month}-${p.day}`; _holidayNextLook = Date.now() + 20000;
+      if (dk !== _holidayAutoCacheKey) { _holidayAutoCacheKey = dk; _holidayAutoId = detectSydneyHoliday(p.year, p.month, p.day); }
     }
     return _holidayAutoId ? (HOLIDAY_THEMES.find(h => h.id === _holidayAutoId) || null) : null;
   }

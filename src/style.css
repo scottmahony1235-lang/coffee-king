@@ -113,4 +113,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   #title { align-items: flex-end; background: linear-gradient(0deg, rgba(36, 18, 12, .92) 20%, rgba(36, 18, 12, .5) 55%, rgba(36, 18, 12, 0) 85%); padding-bottom: calc(34px + var(--sb)); } .title-in { width: 100%; } .medal { width: 84px; height: 84px; } #title p { margin: 14px 0 18px; font-size: 18px; } .btn.play { width: 100%; }
 }
 @media (max-height: 520px) and (min-width: 600px) { #minimap { display: none; } #title .medal { display: none; } #title h1 { font-size: 58px; margin: 0; } #title p { margin: 12px 0; } #title .keys { display: none; } .coach { bottom: 14px; font-size: 15px; padding: 7px 16px 7px 8px; border-radius: 17px; gap: 10px; } .coach .ic { width: 32px; height: 32px; padding: 7px; border-radius: 10px; } .coach small { font-size: 13px; } .act.big { height: 54px; } #banner { top: 16%; } }
+@media (min-width: 721px) and (max-width: 1400px) { #hud:has(#coach:not([hidden])) ~ #toasts { bottom: calc(112px + var(--sb)); } }
 @media (prefers-reduced-motion: reduce) { .pulse, .ban, .toast, .sheet, .coach { animation: none; } }

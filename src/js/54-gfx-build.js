@@ -11,7 +11,7 @@ function flat(parent, x0, x1, z0, z1, y, mat) {
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0]), 3));
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
   g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([x0 / 4, -z1 / 4, x1 / 4, -z1 / 4, x1 / 4, -z0 / 4, x0 / 4, -z0 / 4]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  const m = new THREE.Mesh(g, mat); m.userData.own = true; m.receiveShadow = true; parent.add(m); return m;
+  const m = new THREE.Mesh(g, mat); m.userData.own = true; m.receiveShadow = true; m.renderOrder = y < -0.04 ? 7 : y < 0 ? 6 : 5; parent.add(m); return m; // ground goes last, so pixels under furniture are never shaded
 }
 function regionFloor(r, th) {
   const main = SHOP_LOOKS[saveData.currentShop].floor, dark = c => mixHex(c, '#3a2015', 0.28);
@@ -173,8 +173,8 @@ function house(b, x, z, ry, seed) {
   });
 }
 function buildTown(parent, th) {
-  const g = new THREE.Group(), D = new Decals(), cells = new Map(), R = seeded(77);
-  const cell = (x, z) => { const k = Math.floor((x + 200) / 26) + ',' + Math.floor((z + 200) / 26); let c = cells.get(k); if (!c) cells.set(k, c = new Batch()); return c; };
+  const g = new THREE.Group(), D = new Decals(), all = new Batch(), R = seeded(77);
+  const cell = () => all;
   flat(g, -110, 120, -80, 90, -0.05, floorMat('grass', '#86b857', '#6fa349'));
   const road = floorMat('asphalt', th.roadColor, th.roadColor), walk = floorMat('concrete', '#d9d1c3', '#c9c0b0');
   flat(g, -110, 120, 33.4, 41, -0.035, road); flat(g, -110, 120, 29.8, 33.2, -0.012, walk); flat(g, -110, 120, 41.2, 44.5, -0.012, walk);
@@ -189,7 +189,7 @@ function buildTown(parent, th) {
   for (let i = 0; i < 130; i++) { const x = -44 + R() * 108, z = -39 + R() * 67; if (blocked(x, z, 0.8)) continue; const s = 0.7 + R() * 0.7; bush(cell(x, z), x, z, s, i, R() < 0.5 ? ['#ffffff', '#ffd36a', '#ff9db8'] : null); D.add(x, z, s * 1.7, s * 1.5, 0.36); }
   for (let x = -40; x < 60; x += 11) { lampPost(cell(x, 32.7), x + 2, 32.7); D.add(x + 2, 29.2, 5, 4, 0, 0); } for (const z of [-34, -22, -12]) lampPost(cell(12.4, z), 12.3, z); for (let x = 24; x < 60; x += 12) lampPost(cell(x, 5.4), x, 5.4);
   const bench = (x, z, ry) => cell(x, z).at(x, 0, z, ry, q => { for (const s of [-1, 1]) { q.box('satin', 0.08, 0.44, 0.44, 0.02, '#2f3b38', s * 0.72, 0, 0); q.box('satin', 0.07, 0.5, 0.07, 0.02, '#2f3b38', s * 0.72, 0.42, -0.2, { rx: -0.2 }); } for (let i = 0; i < 3; i++) { q.box('satin', 1.8, 0.05, 0.13, 0.02, '#a2673a', 0, 0.44, -0.12 + i * 0.15); q.box('satin', 1.8, 0.11, 0.04, 0.02, '#a2673a', 0, 0.56 + i * 0.14, -0.2 - i * 0.025, { rx: -0.2 }); } }); bench(-14, 30.4, 0); bench(20, 30.4, 0); bench(-26, 30.4, 0);
-  for (const b of cells.values()) b.build(g, { ao: 0.22 });
+  all.build(g, { ao: 0.22, still: true, cell: 7 });
   D.build(g, MAT.shade); parent.add(g); return g;
 }
 // Land that hasn't been bought yet: the next plots are fenced building sites, the rest is garden.
@@ -210,5 +210,5 @@ function buildLots(th) {
       }
     } else { const n = Math.round((r.x1 - r.x0) * (r.z1 - r.z0) / 21); for (let i = 0; i < n; i++) { const x = r.x0 + 1 + R() * (r.x1 - r.x0 - 2), z = r.z0 + 1.4 + R() * (r.z1 - r.z0 - 2.4); if (!free(x, 1)) continue; if (i % 3 === 0) { const s = 0.8 + R() * 0.4; tree(b, x, z, s, i + 3, i % 6 === 0); D.add(x, z, s * 3, s * 2.6, 0.42); } else { bush(b, x, z, 0.8 + R() * 0.5, i, i % 2 ? ['#ffffff', '#ffd36a', '#ff9db8'] : null); D.add(x, z, 1.7, 1.4, 0.34); } } }
   }
-  b.build(g, { ao: 0.22 }); D.build(g, MAT.shade); return g;
+  b.build(g, { ao: 0.22, still: true, cell: 5 }); D.build(g, MAT.shade); return g;
 }

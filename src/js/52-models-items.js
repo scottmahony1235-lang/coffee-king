@@ -68,7 +68,7 @@ function itemGeo(shop, type) {
   if (type === 'bill') { b.box(I, 0.36, 0.085, 0.19, 0.012, '#35b45c', 0, 0, 0, { top: '#5ed783' }); b.box(I, 0.1, 0.092, 0.2, 0.01, '#fff3cf', 0, -0.003, 0); b.cyl(I, 0.05, 0.05, 0.006, '#a8f0bd', -0.11, 0.083, 0, { bev: 0.002 }); b.cyl(I, 0.05, 0.05, 0.006, '#a8f0bd', 0.11, 0.083, 0, { bev: 0.002 }); }
   else if (type === 'trash') { b.cyl(I, 0.12, 0.09, 0.15, '#c9b59d', 0, 0.02, 0, { rz: 0.35, top: '#a78f75' }); b.sph(I, 0.08, '#f4efe6', 0.09, 0.07, 0.04, { s: [1, 0.7, 0.9] }); b.sph(I, 0.06, '#e2d8ca', -0.07, 0.05, 0.08, { s: [1, 0.6, 1] }); }
   else ITEM_MODELS[shop][type](b);
-  const geo = b.merge(I, 0); geo.computeBoundingBox(); geo.computeBoundingSphere();
+  const geo = pack(b.list([I], 0)); geo.computeBoundingBox(); geo.computeBoundingSphere();
   r = { geo, h: clamp(geo.boundingBox.max.y - geo.boundingBox.min.y, 0.07, 0.3) * (type === 'bill' ? 0.98 : 0.86) };
   _itemGeo.set(key, r); return r;
 }

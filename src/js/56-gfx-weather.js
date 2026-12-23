@@ -20,7 +20,7 @@ class RainFX {
       gl_Position = on < 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
     'void main(){ float d = length(vUv - 0.5) * 2.0; float a = smoothstep(0.32, 0.0, abs(d - 0.74)) * vA * 0.6; if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.88, 0.94, 1.0), a); }');
     const b = new Batch(); b.add('umbrella', cachedGeo('brolly', () => new THREE.ConeGeometry(0.66, 0.34, 8, 1, true)), '#ffffff', 0, 0, 0); b.cyl('umbrella', 0.02, 0.02, 1.0, '#6b5145', 0, -0.92, 0); b.sph('umbrella', 0.045, '#fff3c4', 0, 0.18, 0);
-    this.brollies = new THREE.InstancedMesh(b.merge('umbrella', 0), MAT.umbrella, 48); this.brollies.count = 0; this.brollies.frustumCulled = false; this.brollies.castShadow = true; for (let i = 0; i < 48; i++) this.brollies.setColorAt(i, _col.set('#ffffff')); scene.add(this.brollies);
+    this.brollies = new THREE.InstancedMesh(pack(b.list(['umbrella'], 0)), MAT.umbrella, 48); this.brollies.customDepthMaterial = DEPTH.many; this.brollies.count = 0; this.brollies.frustumCulled = false; this.brollies.castShadow = true; for (let i = 0; i < 48; i++) this.brollies.setColorAt(i, _col.set('#ffffff')); scene.add(this.brollies);
   }
   brolly(e, seq, k) {
     const m = this.brollies; if (m.count >= 48) return; const c = Math.cos(e.angle || 0), s = Math.sin(e.angle || 0);
@@ -29,7 +29,6 @@ class RainFX {
   }
   update(R, t) {
     const k = Weather.k, on = k > 0.01, U = this.uni; this.drops.visible = this.rings.visible = on; this.brollies.visible = this.brollies.count > 0; this.brollies.instanceMatrix.needsUpdate = true; this.brollies.instanceColor.needsUpdate = true; if (!on) return;
-    const few = R.tier === 'low' ? 0.45 : 1; for (const m of [this.drops, this.rings]) m.geometry.instanceCount = Math.round(m.userData.max * few);
     U.time.value = t % 1000; U.k.value = k; U.mid.value.set(R.cx, R.cz + 1); const inn = openRegions.filter(r => r.indoor); U.rects.value.forEach((v, i) => { const r = inn[i]; r ? v.set(r.x0 - 0.1, r.x1 + 0.1, r.z0 - 0.1, r.z1 + 0.1) : v.set(9e3, 9e3, 9e3, 9e3); });
   }
 }

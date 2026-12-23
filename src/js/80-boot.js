@@ -8,7 +8,7 @@ function seedGuests() {
 }
 const Game = {
   start() {
-    if (started) return; AudioFX.unlock(); AudioFX.unlockFanfare(); started = true; dayTime = 0.05; $('title').classList.add('out'); setTimeout(() => { if (started) $('title').hidden = true; }, 500); $('hud').hidden = false; document.activeElement && document.activeElement.blur(); checkTaskComplete(); persistSave(); updateHUD();
+    if (started) return; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); AudioFX.unlock(); AudioFX.unlockFanfare(); started = true; dayTime = 0.05; $('title').classList.add('out'); setTimeout(() => { if (started) $('title').hidden = true; }, 500); $('hud').hidden = false; document.activeElement && document.activeElement.blur(); checkTaskComplete(); persistSave(); updateHUD();
     if (UI.away) setTimeout(() => { if (started && !UI.open) UI.openPanel('away'); }, 1500); else setTimeout(() => { if (started && !UI.open) UI.maybeDaily(); }, 2200);
   },
   home() { persistSave(); started = false; Photo.close(); Weather.clear(); UI.away = null; $('hud').hidden = true; const t = $('title'); t.hidden = false; void t.offsetWidth; t.classList.remove('out'); this.titleText(); },
@@ -48,11 +48,13 @@ async function boot() {
   catch (e) { console.error('3D is unavailable, using the simple view:', e); renderer3D = null; activeRenderer = '2d'; $('gl-canvas').style.display = 'none'; $('fb-canvas').style.display = 'block'; resizeFB(); }
   await bar(58, 'Baking the first batch'); buildWorldForShop(); seedGuests(); countAway();
   await bar(82, 'Opening the doors'); if (renderer3D) { for (const k of ['primary', 'secondary', 'specialty']) itemPic(saveData.currentShop, k); renderer3D.updateCamera(0.016, 0); renderer3D.updateLight(0.016, 0); renderer3D.gl.compile(renderer3D.scene, renderer3D.cam); renderer3D.render(0.016, 0); }
-  Game.titleText(); $('title').hidden = false; updateHUD(); lastTime = performance.now(); requestAnimationFrame(frame); await bar(100); $('boot').classList.add('out'); setTimeout(() => $('boot').remove(), 600);
+  Game.titleText(); $('title').hidden = false; updateHUD(); lastTime = performance.now(); requestAnimationFrame(frame); if (renderer3D) renderer3D.warmPeople(); await bar(100); $('boot').classList.add('out'); setTimeout(() => $('boot').remove(), 600);
 }
 let resizeT = 0;
 addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { UI.resize(); if (renderer3D) renderer3D.resize(); else resizeFB(); }, 80); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persistSave(); Input.keys = {}; if (AudioFX.ctx) AudioFX.ctx.suspend(); } else { lastTime = performance.now(); if (AudioFX.ctx) AudioFX.ctx.resume(); } });
 addEventListener('pagehide', persistSave);
+addEventListener('storage', e => { if (e.key === SAVE_KEY && !document.hasFocus()) staleTab = playedElsewhere(); });
+addEventListener('focus', () => { if (staleTab || playedElsewhere()) { staleTab = true; location.reload(); } });
 if (DEV) window.CK = { Weather, Photo, REGULARS, Music, shareGame, get regularCd() { return regularCd; }, set regularCd(v) { regularCd = v; }, world, UI, Game, AudioFX, get r() { return renderer3D; }, get save() { return saveData; }, get st() { return curState(); }, set day(v) { dayTime = v; }, sim: updateSimulation, itemPic, startRush, unlockPad, PAD_DEFS, buildWorldForShop, Nav, spawnVehicle, get started() { return started; }, addXP, REGIONS, Input, fits, guestGap, padPrice, padAvailable, upgCost, staffCost, ALL_UPGRADES, STAFF_ROLES, syncWorkers, getPlayerMaxStack, franchiseOffer, checkTaskComplete, unlockedPadCount, get bonus() { return bonusCooldown; }, set speed(v) { speedBoostTimer = v; } };
 boot().catch(e => { console.error(e); $('boot-msg').textContent = 'Something went wrong while loading: ' + e.message; });
